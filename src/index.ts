@@ -15,7 +15,7 @@ import { parseStack } from './stack'
 export { parseStack } from './stack'
 export { contactChannel } from './channel'
 
-export const VERSION = '0.0.1'
+export const VERSION = '0.0.2'
 const WRAPPER = `react-native/${VERSION}`
 
 export type ClearlookOptions = {

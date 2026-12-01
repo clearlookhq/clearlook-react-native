@@ -1,6 +1,6 @@
 {
   "name": "@clearlookhq/react-native",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Privacy-first app analytics, crashes and contact taps for React Native and Expo. No advertising IDs, no device IDs.",
   "license": "MIT",
   "homepage": "https://clearlook.dev",
