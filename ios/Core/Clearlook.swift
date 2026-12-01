@@ -227,8 +227,9 @@ public enum Clearlook {
                                                           frames: [[String: Any]], fatal: Bool, props: [String: Any]?) {
         let clean: [[String: Any]] = frames.prefix(200).map { f in
             var o: [String: Any] = ["in_app": (f["in_app"] as? Bool) ?? false]
-            for k in ["module", "function", "file"] { if let s = f[k] as? String { o[k] = Props.cut(s) } }
-            if let l = (f["line"] as? NSNumber)?.intValue { o["line"] = l }
+            // image_uuid, image_addr and address: Dart offset frames, named on the server (flutter.go)
+            for k in ["module", "function", "file", "address", "image_uuid", "image_addr"] { if let s = f[k] as? String { o[k] = Props.cut(s) } }
+            for k in ["line", "column"] { if let n = (f[k] as? NSNumber)?.intValue { o[k] = n } }
             return o
         }
         with { $0.report(type: type, exceptionType: exceptionType, message: message, frames: clean, handled: !fatal, props: props) }
