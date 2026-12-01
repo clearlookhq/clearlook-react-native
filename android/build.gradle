@@ -1,0 +1,36 @@
+// clearlook-react-native, Android: the bridge onto the Clearlook Android SDK.
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.9.1'
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'
+    }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace 'dev.clearlook.reactnative'
+    compileSdk 35
+    defaultConfig { minSdk 24 }
+    // the native crash catcher, built from the Android SDK's sources
+    externalNativeBuild { cmake { path "core/cpp/CMakeLists.txt"; version "3.22.1" } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions { jvmTarget = '1.8' }
+    sourceSets {
+        // the Android SDK's sources, copied in by sync-core.sh
+        main.java.srcDirs += ['src/main/java', 'core/kotlin']
+    }
+}
+
+repositories { google(); mavenCentral() }
+
+dependencies {
+    compileOnly 'com.facebook.react:react-android:0.76.5'
+    compileOnly 'androidx.fragment:fragment:1.8.5'
+    compileOnly 'androidx.navigation:navigation-runtime:2.8.5'
+}

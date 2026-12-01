@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(clearlook_ndk C)
+add_library(clearlook-ndk SHARED clearlook_ndk.c)
+target_compile_options(clearlook-ndk PRIVATE -Os -fvisibility=hidden -Wall)
+target_link_options(clearlook-ndk PRIVATE -Wl,--gc-sections -s)
+target_link_libraries(clearlook-ndk log dl)

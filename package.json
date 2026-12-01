@@ -1,0 +1,31 @@
+{
+  "name": "clearlook-react-native",
+  "version": "0.0.1",
+  "description": "Privacy-first app analytics, crashes and contact taps for React Native and Expo. No advertising IDs, no device IDs.",
+  "license": "MIT",
+  "homepage": "https://clearlook.dev",
+  "repository": "github:clearlookhq/clearlook-react-native",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "react-native": "src/index.ts",
+  "files": [
+    "lib",
+    "src",
+    "android",
+    "ios",
+    "clearlook-react-native.podspec",
+    "app.plugin.js"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test test/core.test.js",
+    "prepublishOnly": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-native": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}
