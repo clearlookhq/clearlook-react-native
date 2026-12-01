@@ -1,7 +1,7 @@
 /**
  * Clearlook for React Native and Expo: who uses your app, where it breaks, and who taps to contact you.
  *
- *   import { Clearlook, useClearlookNavigation } from 'clearlook-react-native'
+ *   import { Clearlook, useClearlookNavigation } from '@clearlookhq/react-native'
  *   Clearlook.init('pk_live_...')
  *   const nav = useNavigationContainerRef(); useClearlookNavigation(nav)
  *

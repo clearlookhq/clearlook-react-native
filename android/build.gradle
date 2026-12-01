@@ -1,4 +1,4 @@
-// clearlook-react-native, Android: the bridge onto the Clearlook Android SDK.
+// @clearlookhq/react-native, Android: the bridge onto the Clearlook Android SDK.
 buildscript {
     repositories { google(); mavenCentral() }
     dependencies {

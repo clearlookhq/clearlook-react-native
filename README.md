@@ -4,12 +4,12 @@ Who uses your app, which screens they visit, where it crashes, and who taps to c
 on Android and iOS, next to your website, in [Clearlook](https://clearlook.dev).
 
 ```ts
-import { Clearlook, useClearlookNavigation } from 'clearlook-react-native'
+import { Clearlook, useClearlookNavigation } from '@clearlookhq/react-native'
 Clearlook.init('pk_live_...')
 const nav = useNavigationContainerRef(); useClearlookNavigation(nav)
 ```
 
-Expo: add `["clearlook-react-native", { "key": "pk_live_..." }]` to `plugins` and make a development
+Expo: add `["@clearlookhq/react-native", { "key": "pk_live_..." }]` to `plugins` and make a development
 build. Guide: [docs.clearlook.dev/react-native](https://docs.clearlook.dev/react-native).
 
 ## Privacy
