@@ -8,134 +8,27 @@ import ClearlookCrashC
 /// outbox, which the uploader sends to /api/mobile/v1/crash. Frames carry the raw address and the
 /// image's UUID and load address: the server symbolicates them with the build's dSYM.
 enum CrashReport {
-    struct Image {
-        let load: UInt
-        let uuid: String
-        let path: String
-    }
-
-    /// The parsed crash file.
-    struct Raw: Equatable {
-        var kind = "signal"
-        var time: Date?
-        var signal = 0
-        var signalName = ""
-        var code = 0
-        var fault: UInt = 0
-        var type = ""
-        var value = ""
-        var reason = ""
-        var test = false
-        var frames: [UInt] = []
-        var images: [UInt: (size: UInt, uuid: String, path: String)] = [:]
-        var context: [String: Any] = [:]
-
-        static func == (a: Raw, b: Raw) -> Bool { a.kind == b.kind && a.frames == b.frames && a.signal == b.signal && a.type == b.type }
-    }
-
-    static func hex(_ v: UInt) -> String { "0x" + String(v, radix: 16) }
-
-    static func parseHex(_ s: Substring) -> UInt? {
-        let t = s.hasPrefix("0x") ? s.dropFirst(2) : s
-        return UInt(t, radix: 16)
-    }
-
-    /// Reads the text the C handler wrote. nil when the file holds no complete report.
-    static func parse(_ data: Data) -> Raw? {
-        guard data.count > 20 else { return nil }
-        var raw = Raw()
-        var pos = data.startIndex
-        var sawHeader = false
-        while pos < data.endIndex {
-            guard let nl = data[pos...].firstIndex(of: 0x0a) else { break }
-            let line = String(decoding: data[pos..<nl], as: UTF8.self)
-            pos = data.index(after: nl)
-            let parts = line.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let key = parts.first else { continue }
-            let rest = parts.count > 1 ? parts[1] : ""
-            switch key {
-            case "clearlook-crash": sawHeader = true
-            case "kind": raw.kind = String(rest)
-            case "time":
-                if let ms = Double(rest) { raw.time = Date(timeIntervalSince1970: ms / 1000) }
-            case "signal":
-                let p = rest.split(separator: " ")
-                raw.signal = Int(p.first ?? "") ?? 0
-                raw.signalName = p.count > 1 ? String(p[1]) : ""
-            case "code": raw.code = Int(rest) ?? 0
-            case "fault": raw.fault = parseHex(rest) ?? 0
-            case "type": raw.type = String(rest)
-            case "value": raw.value = String(rest)
-            case "reason": raw.reason = String(rest)
-            case "test": raw.test = rest == "1"
-            case "frame":
-                if let a = parseHex(rest) { raw.frames.append(a) }
-            case "image":
-                let p = rest.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: false)
-                if p.count == 4, let load = parseHex(p[0]), let size = parseHex(p[1]) {
-                    raw.images[load] = (size, p[2] == "-" ? "" : String(p[2]), String(p[3]))
-                }
-            case "context":
-                let len = Int(rest) ?? 0
-                if len > 0, data.distance(from: pos, to: data.endIndex) >= len {
-                    let end = data.index(pos, offsetBy: len)
-                    raw.context = JSON.object(Data(data[pos..<end])) ?? [:]
-                    pos = end
-                }
-            case "end":
-                return sawHeader ? raw : nil
-            default: break
-            }
+    /// The report for a crash file the C handler wrote (built in C, clearlook_core.c). nil when the
+    /// file holds no usable report.
+    static func report(from data: Data, appName: String, kidsMode: Bool) -> [String: Any]? {
+        var out: UnsafeMutablePointer<CChar>?
+        var len = 0
+        let ok = data.withUnsafeBytes { raw in
+            cl_crash_report(raw.bindMemory(to: CChar.self).baseAddress, data.count, appName, kidsMode ? 1 : 0, &out, &len)
         }
-        // torn at the very end (the context or the end marker missing): keep what was written
-        return sawHeader && (!raw.frames.isEmpty || !raw.type.isEmpty) ? raw : nil
-    }
-
-    static func signalText(_ name: String, fault: UInt) -> String {
-        switch name {
-        case "SIGSEGV": return "Segmentation fault: bad access at \(hex(fault))"
-        case "SIGBUS": return "Bus error: bad access at \(hex(fault))"
-        case "SIGILL": return "Illegal instruction"
-        case "SIGFPE": return "Arithmetic error"
-        case "SIGTRAP": return "Swift runtime failure or breakpoint (fatalError, force unwrap, index out of range)"
-        case "SIGABRT": return "The app called abort()"
-        default: return name
-        }
-    }
-
-    static func isApp(_ path: String, appName: String) -> Bool {
-        !appName.isEmpty && path.contains("/" + appName + "/")
-    }
-
-    /// Frames as the contract wants them: innermost first, address + image UUID + load address.
-    /// function is the offset in the image, which is the same on every phone for one build.
-    static func frames(_ addrs: [UInt], image: (UInt) -> Image?, appName: String) -> [[String: Any]] {
-        addrs.prefix(128).map { a in
-            var f: [String: Any] = ["address": hex(a), "in_app": false]
-            if let img = image(a) {
-                let name = (img.path as NSString).lastPathComponent
-                f["module"] = name
-                f["function"] = hex(a &- img.load)
-                f["image_uuid"] = img.uuid
-                f["image_addr"] = hex(img.load)
-                f["in_app"] = isApp(img.path, appName: appName)
-            } else {
-                f["function"] = hex(a)
-            }
-            return f
-        }
+        guard ok == 1, let p = out else { return nil }
+        defer { free(p) }
+        return JSON.object(Data(bytes: p, count: len))
     }
 
     /// Frames for addresses in this process (handled errors, hangs), looked up in the live image table.
     static func liveFrames(_ addrs: [UInt], appName: String) -> [[String: Any]] {
-        frames(addrs, image: { a in
-            var load: UInt = 0
-            var uuid = [CChar](repeating: 0, count: 37)
-            var path: UnsafePointer<CChar>?
-            guard cl_image_for(a, &load, &uuid, &path) == 1 else { return nil }
-            let u = uuid.withUnsafeBufferPointer { String(cString: $0.baseAddress!) }
-            return Image(load: load, uuid: u, path: path.map { String(cString: $0) } ?? "")
-        }, appName: appName)
+        var out: UnsafeMutablePointer<CChar>?
+        var len = 0
+        _ = addrs.withUnsafeBufferPointer { cl_frames_json($0.baseAddress, Int32($0.count), appName, &out, &len) }
+        guard let p = out else { return [] }
+        defer { free(p) }
+        return ((try? JSONSerialization.jsonObject(with: Data(bytes: p, count: len))) as? [[String: Any]]) ?? []
     }
 
     /// The report body: the common fields from the moment it happened, plus the crash.
@@ -160,24 +53,6 @@ enum CrashReport {
         return b
     }
 
-    /// A report from a crash file.
-    static func body(from raw: Raw, appName: String, kidsMode: Bool) -> [String: Any] {
-        let frames = CrashReport.frames(raw.frames, image: { a in
-            for (load, img) in raw.images where a >= load && a < load + img.size {
-                return Image(load: load, uuid: img.uuid, path: img.path)
-            }
-            return nil
-        }, appName: appName)
-        let exception: [String: Any]
-        if raw.kind == "exception" {
-            exception = ["type": raw.type.isEmpty ? "NSException" : raw.type, "value": raw.value, "frames": frames]
-        } else {
-            let name = raw.signalName.isEmpty ? "SIGNAL" : raw.signalName
-            exception = ["type": name, "value": raw.reason.isEmpty ? signalText(name, fault: raw.fault) : raw.reason, "frames": frames]
-        }
-        return body(type: "native", handled: false, test: raw.test, durationMs: nil, exceptions: [exception],
-                    context: raw.context, date: raw.time ?? Date(), kidsMode: kidsMode)
-    }
 }
 
 /// Files under Application Support/dev.clearlook: the crash file, the outbox of reports to send,
@@ -224,13 +99,27 @@ final class CrashStore {
 
 /// Out-of-memory detection (PRD F2): the last run was in the foreground, did not exit cleanly, did
 /// not crash or hang, and nothing explains it (no app or OS update, no debugger).
-struct Lifecycle: Codable, Equatable {
+struct Lifecycle: Equatable {
     var foreground: Bool
     var clean: Bool
     var version: String
     var build: String
     var os: String
     var debugger: Bool
+
+    var plist: [String: Any] {
+        ["foreground": foreground, "clean": clean, "version": version, "build": build, "os": os, "debugger": debugger]
+    }
+
+    init(foreground: Bool, clean: Bool, version: String, build: String, os: String, debugger: Bool) {
+        self.foreground = foreground; self.clean = clean; self.version = version; self.build = build; self.os = os; self.debugger = debugger
+    }
+
+    init?(plist d: [String: Any]?) {
+        guard let d = d, let v = d["version"] as? String else { return nil }
+        self.init(foreground: d["foreground"] as? Bool ?? false, clean: d["clean"] as? Bool ?? true, version: v,
+                  build: d["build"] as? String ?? "", os: d["os"] as? String ?? "", debugger: d["debugger"] as? Bool ?? false)
+    }
 
     static func wasOOM(previous: Lifecycle?, now: Lifecycle, crashed: Bool, hung: Bool) -> Bool {
         guard let p = previous else { return false }

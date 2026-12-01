@@ -117,9 +117,9 @@ final class Engine {
         let optedOut = self.optedOut.get()
         var crashed = false, hung = false
         if let data = try? Data(contentsOf: store.crashFile), !data.isEmpty {
-            if let raw = CrashReport.parse(data) {
+            if let report = CrashReport.report(from: data, appName: appName, kidsMode: options.kidsMode) {
                 crashed = true
-                if !optedOut && options.crashes { store.put(CrashReport.body(from: raw, appName: appName, kidsMode: options.kidsMode)) }
+                if !optedOut && options.crashes { store.put(report) }
             }
         }
         if let data = try? Data(contentsOf: store.hangFile), var report = JSON.object(data) {
@@ -128,7 +128,7 @@ final class Engine {
             if !optedOut && options.crashes { store.put(report) }
             try? FileManager.default.removeItem(at: store.hangFile)
         }
-        let previous = defaults.data(forKey: Keys.lifecycle).flatMap { try? JSONDecoder().decode(Lifecycle.self, from: $0) }
+        let previous = Lifecycle(plist: defaults.dictionary(forKey: Keys.lifecycle))
         let debugger = sandboxed ? false : Device.beingDebugged()
         lifecycle = Lifecycle(foreground: false, clean: false, version: device.appVersion, build: device.appBuild, os: device.osVersion, debugger: debugger)
         if detectOOM, Lifecycle.wasOOM(previous: previous, now: lifecycle, crashed: crashed, hung: hung), !optedOut, options.crashes {
@@ -272,7 +272,7 @@ final class Engine {
     }
 
     private func saveLifecycle() {
-        if let d = try? JSONEncoder().encode(lifecycle) { defaults.set(d, forKey: Keys.lifecycle) }
+        defaults.set(lifecycle.plist, forKey: Keys.lifecycle)
     }
 
     /* ── events ── */

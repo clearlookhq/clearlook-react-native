@@ -53,7 +53,7 @@ struct Identity {
 final class SessionTracker {
     static let timeout: TimeInterval = 30 * 60
 
-    struct State: Codable, Equatable {
+    struct State: Equatable {
         var id: String
         var start: Date
         var last: Date
@@ -65,8 +65,10 @@ final class SessionTracker {
 
     init(defaults: UserDefaults?) {
         self.defaults = defaults
-        if let d = defaults?.data(forKey: Keys.session), let s = try? JSONDecoder().decode(State.self, from: d) {
-            state = s
+        // a plain dictionary, not Codable: Codable costs tens of KB of code in the app
+        if let d = defaults?.dictionary(forKey: Keys.session), let id = d["id"] as? String,
+           let start = d["start"] as? Double, let last = d["last"] as? Double {
+            state = State(id: id, start: Date(timeIntervalSince1970: start), last: Date(timeIntervalSince1970: last), screens: d["screens"] as? Int ?? 0)
         }
     }
 
@@ -87,8 +89,8 @@ final class SessionTracker {
     func screenShown() { state?.screens += 1 }
 
     func save() {
-        guard let s = state, let d = try? JSONEncoder().encode(s) else { return }
-        defaults?.set(d, forKey: Keys.session)
+        guard let s = state else { return }
+        defaults?.set(["id": s.id, "start": s.start.timeIntervalSince1970, "last": s.last.timeIntervalSince1970, "screens": s.screens], forKey: Keys.session)
     }
 
     func clear() {
